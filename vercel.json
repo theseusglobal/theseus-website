@@ -4,11 +4,9 @@
   "framework": null,
   "cleanUrls": true,
   "trailingSlash": false,
+  "redirects": [{ "source": "/book", "destination": "/quote", "permanent": false }],
   "functions": {
     "api/quote.py": {
-      "maxDuration": 30
-    },
-    "api/book.py": {
       "maxDuration": 30
     }
   }

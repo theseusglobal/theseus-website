@@ -1,4 +1,4 @@
-# rates and book stay crawlable so crawlers can read their noindex tags.
+# rates stays crawlable so crawlers can read its noindex tag.
 User-agent: *
 Allow: /
 Disallow: /api/
