@@ -7,8 +7,8 @@ returns
 or { manual: true, reason } for freight our team prices by hand.
 
 Rates are browse-only: booking happens in the Theseus TMS (app.theseusglobal.com),
-which re-quotes the load live. Warp's own trucks are labelled NETWORK_LABEL, and
-nothing in the response names Warp.
+which re-quotes the load live. Warp's own trucks are labelled WARP_LABEL; the
+response carries no Warp codes or ids.
 
 The Warp key (WARP_API_KEY) stays on the server; set it in the Vercel project's
 environment variables.
@@ -26,8 +26,7 @@ WARP_BASE = "https://gw.wearewarp.com/api/v1"
 TIMEOUT_S = 25
 CACHE_TTL_S = 300
 PALLET_IN = {"length": 48, "width": 40, "height": 48}
-# The network Theseus books through; a broker can't present itself as the carrier.
-NETWORK_LABEL = "Theseus Network"
+WARP_LABEL = "Warp Technology"
 
 MODES = {"ftl", "ltl", "ptl", "unsure"}
 DELIVERY_SERVICES = {
@@ -167,7 +166,7 @@ def rows_from_market(data):
         code = str(option.get("carrierCode") or "").upper() or None
         is_warp = option.get("source") == "WARP" or code == "WTCH"
         rows.append({
-            "carrier": NETWORK_LABEL if is_warp else carrier_name(option.get("carrierName")),
+            "carrier": WARP_LABEL if is_warp else carrier_name(option.get("carrierName")),
             "carrierCode": None if is_warp else code,
             "service": service_name(option.get("serviceLevel")),
             "type": option.get("shipmentType"),
@@ -186,7 +185,7 @@ def row_from_ftl(data):
         return None
     expires = data.get("expiration_time_utc")
     return {
-        "carrier": NETWORK_LABEL,
+        "carrier": WARP_LABEL,
         "carrierCode": None,
         "service": "53' dry van",
         "type": "FTL",

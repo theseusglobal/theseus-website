@@ -3096,7 +3096,7 @@ function initQuoteRates() {
     };
     note.hidden = false;
     note.textContent =
-      "All-in rates from each carrier, booked and managed by Theseus. Theseus Network is the carrier network Theseus books through. Rates can change until the load is booked.";
+      "All-in rates from each carrier, booked and managed by Theseus. Rates can change until the load is booked.";
   }
 
   const body = {
