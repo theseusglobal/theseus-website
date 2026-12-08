@@ -5690,6 +5690,10 @@ input {
   font-weight: 500;
 }
 
+.mode-list + p {
+  margin-top: 1.1rem;
+}
+
 .mode-body__side {
   position: sticky;
   top: 2rem;
