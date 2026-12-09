@@ -3,20 +3,17 @@
 POST /api/quote with JSON
   { from, to, pickup: "YYYY-MM-DDTHH:MM", mode, pallets, weight, handling, commodity }
 returns
-  { rates: [{ carrier, service, transitDays, price, currency, isWarp, token }], expires }
-or { manual: true, reason } for freight Warp can't price self-serve.
+  { rates: [{ carrier, carrierCode, service, transitDays, price, currency, charges }], expires }
+or { manual: true, reason } for freight our team prices by hand.
 
-Each rate's token is what /api/book charges and books from. It is signed with
-rate_secret() so the price can't be edited in the browser; api/book.py checks it
-with the same secret.
+Rates are browse-only: booking happens in the Theseus TMS (app.theseusglobal.com),
+which re-quotes the load live. Warp's own trucks are labelled WARP_LABEL; the
+response carries no Warp codes or ids.
 
 The Warp key (WARP_API_KEY) stays on the server; set it in the Vercel project's
 environment variables.
 """
 
-import base64
-import hashlib
-import hmac
 import json
 import os
 import re
@@ -29,6 +26,7 @@ WARP_BASE = "https://gw.wearewarp.com/api/v1"
 TIMEOUT_S = 25
 CACHE_TTL_S = 300
 PALLET_IN = {"length": 48, "width": 40, "height": 48}
+WARP_LABEL = "Warp Technology"
 
 MODES = {"ftl", "ltl", "ptl", "unsure"}
 DELIVERY_SERVICES = {
@@ -37,7 +35,7 @@ DELIVERY_SERVICES = {
     "Appointment required": "delivery-appointment",
 }
 MANUAL = {
-    "Temperature-controlled": "Warp doesn't price refrigerated freight self-serve yet.",
+    "Temperature-controlled": "Refrigerated freight is priced by our team.",
     "Hazmat": "Hazmat loads need to be declared and placed with a hazmat-certified carrier.",
     "Oversized": "Oversized freight is priced from its exact dimensions.",
 }
@@ -165,17 +163,16 @@ def rows_from_market(data):
         if not isinstance(price, (int, float)) or price <= 0:
             continue
         seconds = option.get("transitTime")
+        code = str(option.get("carrierCode") or "").upper() or None
+        is_warp = option.get("source") == "WARP" or code == "WTCH"
         rows.append({
-            "quoteId": option.get("id"),
-            "kind": "market",
-            "carrier": carrier_name(option.get("carrierName")),
-            "carrierCode": str(option.get("carrierCode") or "").upper() or None,
+            "carrier": WARP_LABEL if is_warp else carrier_name(option.get("carrierName")),
+            "carrierCode": None if is_warp else code,
             "service": service_name(option.get("serviceLevel")),
             "type": option.get("shipmentType"),
             "transitDays": round(seconds / 86400) if isinstance(seconds, (int, float)) and seconds > 0 else None,
             "price": round(price, 2),
             "currency": option.get("currency") if option.get("currency") in ("USD", "CAD") else "USD",
-            "isWarp": option.get("source") == "WARP",
             "expires": option.get("expirationTs"),
             "charges": charges(option),
         })
@@ -188,35 +185,16 @@ def row_from_ftl(data):
         return None
     expires = data.get("expiration_time_utc")
     return {
-        "quoteId": data.get("quote_id"),
-        "kind": "ftl",
-        "carrier": "Warp Technology",
-        "carrierCode": "WTCH",
+        "carrier": WARP_LABEL,
+        "carrierCode": None,
         "service": "53' dry van",
         "type": "FTL",
         "transitDays": data.get("transit_time") or None,
         "price": round(price, 2),
         "currency": (data.get("price") or {}).get("currency_code") or "USD",
-        "isWarp": True,
         "expires": expires * 1000 if isinstance(expires, (int, float)) else None,
         "charges": None,
     }
-
-
-def rate_secret(key):
-    secret = os.environ.get("BOOKING_SECRET", "").strip()
-    return (secret or "theseus-rate:" + key).encode()
-
-
-def sign_rate(row, load, key):
-    payload = {
-        "q": row["quoteId"], "k": row["kind"], "p": row["price"], "c": row["currency"],
-        "x": row["expires"], "n": row["carrier"], "s": row["service"], "t": row["transitDays"],
-        "l": load,
-    }
-    body = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode()).decode().rstrip("=")
-    mac = hmac.new(rate_secret(key), body.encode(), hashlib.sha256).hexdigest()[:40]
-    return f"{body}.{mac}"
 
 
 def get_rates(body, key):
@@ -276,11 +254,6 @@ def get_rates(body, key):
             raise failure
         raise QuoteError("No carriers returned a rate for this lane and date.", 404)
 
-    for row in rows:
-        quote_id = row.pop("quoteId")
-        kind = row.pop("kind")
-        if quote_id:
-            row["token"] = sign_rate(dict(row, quoteId=quote_id, kind=kind), load, key)
     rows.sort(key=lambda row: row["price"])
     expiries = [row["expires"] for row in rows if isinstance(row["expires"], (int, float))]
     result = {"rates": rows, "expires": min(expiries) if expiries else None}

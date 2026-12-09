@@ -15,7 +15,6 @@ export default defineConfig({
         mission: resolve(__dirname, 'mission.html'),
         quote: resolve(__dirname, 'quote.html'),
         rates: resolve(__dirname, 'rates.html'),
-        book: resolve(__dirname, 'book.html'),
         contact: resolve(__dirname, 'contact.html'),
         ftl: resolve(__dirname, 'ftl-freight.html'),
         ltl: resolve(__dirname, 'ltl-freight.html'),

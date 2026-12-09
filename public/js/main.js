@@ -2924,6 +2924,7 @@ function initQuoteRates() {
     return;
   }
   const BOOK_CALL = "https://cal.com/shay-theseus/30min?user=shay-theseus&overlayCalendar=true";
+  const TMS_URL = "https://app.theseusglobal.com";
   const FIRST_ROWS = 9;
   const DELIVER_BY = "5:00 PM";
   const list = section.querySelector(".rates__list");
@@ -3002,6 +3003,17 @@ function initQuoteRates() {
     }
   }
 
+  // Booking happens in the Theseus TMS: the link carries the load and the
+  // carrier picked here (never a price), and the TMS re-quotes it live after
+  // the shipper signs up or signs in.
+  function bookingHref(rate) {
+    const keep = ["from", "to", "pickup", "mode", "pallets", "weight", "handling", "commodity"];
+    const next = new URLSearchParams();
+    for (const key of keep) if (params.get(key)) next.set(key, params.get(key));
+    next.set("carrier", rate.carrierCode || rate.carrier);
+    return `${TMS_URL}/signup?${next}`;
+  }
+
   function detail(rate) {
     const panel = make("div", "rate__detail");
     const when = make("dl", "rate__when");
@@ -3030,13 +3042,7 @@ function initQuoteRates() {
       cost.appendChild(wrap);
     }
     const book = make("a", "rate__book", "Book this rate →");
-    if (rate.token) {
-      book.href = `/book?rate=${encodeURIComponent(rate.token)}`;
-    } else {
-      book.href = BOOK_CALL;
-      book.target = "_blank";
-      book.rel = "noopener";
-    }
+    book.href = bookingHref(rate);
     panel.append(when, cost, book);
     return panel;
   }
@@ -3089,7 +3095,8 @@ function initQuoteRates() {
       more.hidden = true;
     };
     note.hidden = false;
-    note.textContent = "All-in rates from each carrier. They can change until the load is booked.";
+    note.textContent =
+      "All-in rates from each carrier, booked and managed by Theseus. Rates can change until the load is booked.";
   }
 
   const body = {
@@ -3117,355 +3124,8 @@ function initQuoteRates() {
     .catch(() => setStatus("error", "We couldn't get instant rates", "Check your connection and try again."));
 }
 
-// /book checks out one rate from /rates. The signed rate token in the URL
-// carries the quote; api/book.py holds the card, books the truck with Warp,
-// then captures the payment.
-function initBook() {
-  const form = document.querySelector(".book-form");
-  if (!form) return;
-  const BOOK_CALL = "https://cal.com/shay-theseus/30min?user=shay-theseus&overlayCalendar=true";
-  const PENDING_KEY = "theseus-book-pending";
-  const params = new URLSearchParams(window.location.search);
-  const token = params.get("rate") || "";
-  const field = (name) => form.elements[name];
-  const errorEl = form.querySelector(".book-error");
-  const submit = form.querySelector(".book-submit");
-  const done = document.querySelector(".book-done");
-  const title = document.querySelector(".book-page__title");
-  const testNote = document.querySelector(".book-test");
-  const money = (value) => `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const day = (date) => date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-  const make = (tag, className, text) => {
-    const el = document.createElement(tag);
-    if (className) el.className = className;
-    if (text !== undefined) el.textContent = text;
-    return el;
-  };
-  const link = (text, href, external) => {
-    const a = make("a", "", text);
-    a.href = href;
-    if (external) {
-      a.target = "_blank";
-      a.rel = "noopener";
-    }
-    return a;
-  };
-
-  let rate = null;
-  try {
-    const body = token.split(".")[0].replace(/-/g, "+").replace(/_/g, "/");
-    rate = JSON.parse(atob(body + "===".slice((body.length + 3) % 4)));
-  } catch (err) {}
-  function fail(text) {
-    form.hidden = true;
-    errorEl.hidden = true;
-    done.hidden = false;
-    done.querySelector(".book-done__label").textContent = "Can’t book";
-    done.querySelector(".book-done__title").textContent = "This rate can’t be booked";
-    done.querySelector(".book-done__text").textContent = text;
-  }
-  if (!rate || !rate.q || !rate.l || typeof rate.p !== "number") {
-    fail("The booking link is incomplete. Get fresh rates and pick one to book.");
-    return;
-  }
-  const load = rate.l;
-  const ratesParams = new URLSearchParams({
-    from: load.from,
-    to: load.to,
-    pickup: load.pickup || load.date,
-    mode: load.mode,
-    pallets: String(load.pallets),
-    weight: String(load.weight),
-  });
-  if (load.handling) ratesParams.set("handling", load.handling);
-  if (load.commodity && load.commodity !== "Pallet") ratesParams.set("commodity", load.commodity);
-  for (const a of document.querySelectorAll("[data-back-rates]")) a.href = `/rates?${ratesParams}`;
-
-  const [y, m, d] = load.date.split("-").map(Number);
-  const pickupTime = /T(\d{2}:\d{2})$/.test(load.pickup || "") ? load.pickup.slice(-5) : "";
-  const pickupDay = new Date(y, m - 1, d);
-  const deliveryDay = businessDaysAfter(pickupDay, rate.t) || businessDaysAfter(pickupDay, 1);
-  const ymd = (date) =>
-    `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-
-  const laneBar = document.querySelector(".rates-bar__lane");
-  const loadParts = [MODE_NAMES[load.mode] || "", `${load.pallets} pallet${load.pallets === 1 ? "" : "s"}`, `${load.weight.toLocaleString("en-US")} lbs`];
-  if (load.handling) loadParts.push(load.handling);
-  const setLane = (lane) => {
-    laneBar.textContent = "";
-    for (const text of [lane].concat(loadParts)) if (text) laneBar.appendChild(make("span", "", text));
-  };
-  setLane(`${load.from} → ${load.to}`);
-  const places = {};
-  for (const [stop, zip] of [["pickup", load.from], ["delivery", load.to]]) {
-    field(`${stop}.zip`).value = zip;
-    places[stop] = fetch(`https://api.zippopotam.us/us/${zip}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        const place = data && data.places && data.places[0];
-        if (!place) return zip;
-        if (!field(`${stop}.city`).value) field(`${stop}.city`).value = place["place name"];
-        if (!field(`${stop}.state`).value) field(`${stop}.state`).value = place["state abbreviation"];
-        return `${place["place name"]}, ${place["state abbreviation"]}`;
-      })
-      .catch(() => zip);
-  }
-  Promise.all([places.pickup, places.delivery]).then(([from, to]) => setLane(`${from} → ${to}`));
-
-  const TIMES = [];
-  for (let hour = 5; hour <= 21; hour++) TIMES.push(`${String(hour).padStart(2, "0")}:00`);
-  const timeLabel = (value) => {
-    const [hh, mm] = value.split(":").map(Number);
-    return new Date(2000, 0, 1, hh, mm).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  };
-  for (const select of form.querySelectorAll("select[data-times]")) {
-    for (const value of TIMES) {
-      const option = document.createElement("option");
-      option.value = value;
-      option.textContent = timeLabel(value);
-      select.appendChild(option);
-    }
-  }
-  field("pickup.from").value = TIMES.indexOf(pickupTime) >= 0 ? pickupTime : "08:00";
-  field("pickup.to").value = "17:00";
-  if (field("pickup.to").value <= field("pickup.from").value) field("pickup.to").value = TIMES[TIMES.length - 1];
-  field("delivery.from").value = "08:00";
-  field("delivery.to").value = "17:00";
-
-  form.querySelector('[data-date="pickup"]').textContent = day(pickupDay);
-  form.querySelector('[data-date="delivery"]').textContent = day(deliveryDay);
-  form.querySelector(".book-summary__carrier").textContent = rate.n;
-  form.querySelector(".book-summary__service").textContent = `${rate.s} · ${MODE_NAMES[load.mode] || "LTL"}`;
-  form.querySelector('[data-summary="pickup"]').textContent = day(pickupDay);
-  form.querySelector('[data-summary="delivery"]').textContent = day(deliveryDay);
-  form.querySelector('[data-summary="freight"]').textContent = money(rate.p);
-  form.querySelector('[data-summary="total"]').textContent = money(rate.p);
-  const payLabel = `Pay ${money(rate.p)} and book →`;
-  submit.textContent = payLabel;
-
-  let saved = {};
-  try {
-    saved = JSON.parse(sessionStorage.getItem(QUOTE_PRIVATE_KEY) || "{}");
-  } catch (err) {}
-  if (saved.email) field("pickup.email").value = saved.email;
-  if (saved.phone) field("pickup.phone").value = saved.phone;
-  if (saved.instructions) field("pickup.instructions").value = saved.instructions.trim().slice(0, 200);
-
-  if (typeof rate.x === "number" && rate.x < Date.now() + 60000) {
-    fail("This rate has expired. Carrier rates only hold for a short time.");
-    done.querySelector(".book-done__links").textContent = "";
-    done.querySelector(".book-done__links").appendChild(link("Get fresh rates →", `/rates?${ratesParams}`));
-    return;
-  }
-
-  function showError(text, withCall) {
-    errorEl.hidden = false;
-    errorEl.textContent = `${text} `;
-    if (withCall) errorEl.appendChild(link("Book a call with our team →", BOOK_CALL, true));
-  }
-  function busy(on) {
-    submit.disabled = on;
-    submit.textContent = on ? "Booking…" : payLabel;
-  }
-
-  const STOP_FIELDS = ["company", "name", "phone", "email", "street", "street2", "city", "state", "from", "to", "instructions", "ref"];
-  function details() {
-    const out = {};
-    for (const stop of ["pickup", "delivery"]) {
-      const info = {};
-      for (const name of STOP_FIELDS) {
-        const input = field(`${stop}.${name}`);
-        info[name] = input ? input.value.trim() : "";
-      }
-      const date = stop === "pickup" ? pickupDay : deliveryDay;
-      const at = (time) => {
-        const [hh, mm] = time.split(":").map(Number);
-        return new Date(date.getFullYear(), date.getMonth(), date.getDate(), hh, mm).toISOString();
-      };
-      info.from = at(info.from);
-      info.to = at(info.to);
-      info.state = info.state.toUpperCase();
-      out[stop] = info;
-    }
-    return out;
-  }
-  function validate() {
-    for (const el of form.querySelectorAll(".is-invalid")) el.classList.remove("is-invalid");
-    const bad = [];
-    for (const stop of ["pickup", "delivery"]) {
-      for (const name of ["company", "name", "street", "city"]) {
-        if (!field(`${stop}.${name}`).value.trim()) bad.push(field(`${stop}.${name}`));
-      }
-      if (!/^[A-Za-z]{2}$/.test(field(`${stop}.state`).value.trim())) bad.push(field(`${stop}.state`));
-      if (field(`${stop}.phone`).value.replace(/\D/g, "").length < 10) bad.push(field(`${stop}.phone`));
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(field(`${stop}.email`).value.trim())) bad.push(field(`${stop}.email`));
-      if (field(`${stop}.to`).value <= field(`${stop}.from`).value) {
-        bad.push(field(`${stop}.to`).closest(".quote-field").querySelector(".quote-select__btn") || field(`${stop}.to`));
-      }
-    }
-    for (const el of bad) el.classList.add("is-invalid");
-    if (bad.length) {
-      bad[0].focus();
-      showError("Fill in the highlighted fields.");
-      return false;
-    }
-    if (!form.elements.agree.checked) {
-      form.elements.agree.focus();
-      showError("Confirm the load details to book.");
-      return false;
-    }
-    errorEl.hidden = true;
-    return true;
-  }
-  form.addEventListener("input", (event) => {
-    if (event.target.classList) event.target.classList.remove("is-invalid");
-    if (!form.querySelector(".is-invalid")) errorEl.hidden = true;
-  });
-
-  const api = (body) =>
-    fetch("/api/book", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }).then((res) =>
-      res
-        .json()
-        .catch(() => ({}))
-        .then((data) => {
-          if (!res.ok) throw new Error(data.error || "Booking is unavailable right now.");
-          return data;
-        })
-    );
-
-  function showDone(booking, info) {
-    try {
-      sessionStorage.removeItem(PENDING_KEY);
-    } catch (err) {}
-    if (window.history.replaceState) window.history.replaceState(null, "", `/book?rate=${encodeURIComponent(token)}`);
-    form.hidden = true;
-    title.hidden = true;
-    testNote.hidden = true;
-    done.hidden = false;
-    for (const a of document.querySelectorAll("[data-back-rates]")) {
-      if (a.classList.contains("rates-bar__edit")) a.hidden = true;
-      else {
-        a.href = "/quote";
-        a.textContent = "← New quote";
-      }
-    }
-    done.querySelector(".book-done__text").textContent = booking.test
-      ? "Test booking: no truck was booked and no money moved."
-      : `${rate.n} has your load. We’ll email ${info.pickup.email} with updates.`;
-    const rows = done.querySelector(".book-done__rows");
-    rows.textContent = "";
-    const entries = [
-      ["Tracking #", booking.trackingNumber],
-      ["PRO #", booking.proNumber],
-      ["Carrier", `${rate.n} · ${rate.s}`],
-      ["Pickup", `${day(pickupDay)}, ${info.pickup.company}`],
-      ["Est. delivery", `${day(deliveryDay)}, ${info.delivery.company}`],
-      ["Paid", money(rate.p)],
-    ];
-    for (const [term, value] of entries) {
-      if (!value) continue;
-      const wrap = make("div");
-      wrap.append(make("dt", "", term), make("dd", "", value));
-      rows.appendChild(wrap);
-    }
-    window.scrollTo(0, 0);
-  }
-  function book(intentId, info) {
-    return api({ step: "book", token, intentId, pickup: info.pickup, delivery: info.delivery }).then((data) => showDone(data.booking, info));
-  }
-
-  let pending = null;
-  try {
-    pending = JSON.parse(sessionStorage.getItem(PENDING_KEY) || "null");
-  } catch (err) {}
-  const returning = params.get("payment_intent");
-  if (returning && pending && pending.token === token) {
-    busy(true);
-    book(returning, pending.info).catch((err) => {
-      busy(false);
-      showError(err.message, true);
-    });
-  }
-
-  fetch("/api/book")
-    .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
-    .then(({ ok, data }) => {
-      if (!ok || !data.publishableKey || typeof window.Stripe !== "function") throw new Error(data.error);
-      if (data.testMode) testNote.hidden = false;
-      const stripe = window.Stripe(data.publishableKey);
-      const elements = stripe.elements({
-        mode: "payment",
-        amount: Math.round(rate.p * 100),
-        currency: String(rate.c || "USD").toLowerCase(),
-        captureMethod: "manual",
-        paymentMethodTypes: ["card", "link"],
-        appearance: {
-          theme: "stripe",
-          variables: {
-            colorPrimary: "#0b3a8c",
-            colorBackground: "#f2f4f9",
-            colorText: "#111111",
-            colorDanger: "#c62828",
-            fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',
-            fontSizeBase: "16px",
-            borderRadius: "0px",
-          },
-          rules: {
-            ".Input": { border: "1px solid #bdbdbd", boxShadow: "none" },
-            ".Input:focus": { border: "1px solid #0b3a8c", boxShadow: "0 0 0 1px #0b3a8c", backgroundColor: "#ffffff" },
-            ".Label": { fontWeight: "500", color: "#111111" },
-            ".Tab": { border: "1px solid #bdbdbd", boxShadow: "none" },
-          },
-        },
-      });
-      const payment = elements.create("payment", { layout: "tabs" });
-      payment.mount(form.querySelector(".book-pay__element"));
-      payment.on("ready", () => {
-        if (!returning) submit.disabled = false;
-      });
-
-      form.addEventListener("submit", (event) => {
-        event.preventDefault();
-        if (submit.disabled || !validate()) return;
-        const info = details();
-        busy(true);
-        elements
-          .submit()
-          .then((result) => {
-            if (result.error) throw new Error(result.error.message);
-            return api({ step: "intent", token, email: info.pickup.email });
-          })
-          .then((data) => {
-            try {
-              sessionStorage.setItem(PENDING_KEY, JSON.stringify({ token, info }));
-            } catch (err) {}
-            return stripe.confirmPayment({
-              elements,
-              clientSecret: data.clientSecret,
-              confirmParams: { return_url: window.location.href },
-              redirect: "if_required",
-            });
-          })
-          .then((result) => {
-            if (result.error) throw new Error(result.error.message);
-            if (result.paymentIntent.status !== "requires_capture") throw new Error("Your card wasn’t authorized. Try another card.");
-            return book(result.paymentIntent.id, info);
-          })
-          .catch((err) => {
-            busy(false);
-            showError(err.message || "Something went wrong.", true);
-          });
-      });
-    })
-    .catch((err) => {
-      submit.disabled = true;
-      showError((err && err.message) || "Online booking isn’t available right now.", true);
-    });
-}
-
 initQuoteForm();
 initQuoteRates();
-initBook();
 initQuoteDate();
 initQuoteSelects();
 
