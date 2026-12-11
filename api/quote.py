@@ -12,9 +12,13 @@ response carries no Warp codes or ids.
 
 The Warp key (WARP_API_KEY) stays on the server; set it in the Vercel project's
 environment variables.
+
+PRICE_DISCOUNT_PCT (0-50) takes the launch discount off every rate, the same way the
+TMS does, so the price here matches the one the shipper books. Unset or 0 means none.
 """
 
 import json
+import math
 import os
 import re
 import time
@@ -197,6 +201,37 @@ def row_from_ftl(data):
     }
 
 
+def cents(n):
+    # Half-up like the TMS's Math.round, so both show the same cent.
+    return math.floor(n * 100 + 0.5) / 100
+
+
+def discount_pct():
+    try:
+        pct = float(os.environ.get("PRICE_DISCOUNT_PCT", "").strip() or 0)
+    except ValueError:
+        return 0.0
+    return pct if 0 < pct <= 50 else 0.0
+
+
+def discounted(row, pct):
+    """The row with the launch discount taken off its price and each charge."""
+    if not pct:
+        return row
+    factor = 1 - pct / 100
+    price = cents(row["price"] * factor)
+    charges = row["charges"]
+    if charges:
+        original = charges["linehaul"] + charges["fuel"] + sum(item["amount"] for item in charges["accessorials"])
+        extras = [dict(item, amount=cents(item["amount"] * factor)) for item in charges["accessorials"]]
+        fuel = cents(charges["fuel"] * factor)
+        linehaul = cents(charges["linehaul"] * factor)
+        if abs(original - row["price"]) < 0.01:
+            linehaul = cents(price - fuel - sum(item["amount"] for item in extras))
+        charges = {"linehaul": linehaul, "fuel": fuel, "accessorials": extras}
+    return dict(row, price=price, charges=charges)
+
+
 def get_rates(body, key):
     load = parse(body)
     if load["handling"] in MANUAL:
@@ -254,6 +289,8 @@ def get_rates(body, key):
             raise failure
         raise QuoteError("No carriers returned a rate for this lane and date.", 404)
 
+    pct = discount_pct()
+    rows = [discounted(row, pct) for row in rows]
     rows.sort(key=lambda row: row["price"])
     expiries = [row["expires"] for row in rows if isinstance(row["expires"], (int, float))]
     result = {"rates": rows, "expires": min(expiries) if expiries else None}
