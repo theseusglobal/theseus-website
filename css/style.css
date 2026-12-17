@@ -4374,7 +4374,7 @@ input {
   }
 }
 
-/* Instant quote: a three-step form on the left, and on the right a load
+/* Quote request: a three-step form on the left, and on the right a load
    ticket that js/main.js fills in as the form is answered. */
 .page-quote {
   --quote-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
