@@ -1,4 +1,3 @@
-# rates stays crawlable so crawlers can read its noindex tag.
 User-agent: *
 Allow: /
 Disallow: /api/
