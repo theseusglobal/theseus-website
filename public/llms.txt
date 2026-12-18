@@ -1,6 +1,6 @@
 # Theseus Global
 
-> Theseus Global is a licensed and bonded freight brokerage based in New Jersey, serving shippers and carriers across the contiguous United States. Shippers get instant, all-in LTL, FTL and partial truckload rates priced from live market data, book online, and get vetted carriers, live tracking, same-day proof of delivery and 24/7 support. Carriers get paid in 24 to 48 hours.
+> Theseus Global is a licensed and bonded freight brokerage based in New Jersey, serving shippers and carriers across the contiguous United States. Shippers get all-in LTL, FTL and partial truckload rates priced by our team and emailed to them, book online, and get vetted carriers, live tracking, same-day proof of delivery and 24/7 support. Carriers get paid in 24 to 48 hours.
 
 - Legal name: Delphi Markets, Inc., doing business as Theseus Global
 - USDOT 9479842, MC-93518203, $75,000 BMC-84 bond
@@ -10,7 +10,7 @@
 
 ## Shipping
 
-- [Instant freight quote](https://www.theseusglobal.com/quote): all-in LTL, FTL and partial truckload rates from pickup and delivery ZIP codes
+- [Request a freight quote](https://www.theseusglobal.com/quote): send pickup and delivery ZIP codes and load details, and a Theseus rep prices the load and emails the all-in LTL, FTL or partial truckload rate
 - [For shippers](https://www.theseusglobal.com/shippers): how Theseus books, moves and closes out every load
 - [FTL freight](https://www.theseusglobal.com/ftl-freight): full truckload shipping
 - [LTL freight](https://www.theseusglobal.com/ltl-freight): less than truckload shipping, freight class and accessorials

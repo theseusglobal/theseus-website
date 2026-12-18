@@ -255,7 +255,7 @@ if (quote) {
     return zipPlaces[zip];
   };
 
-  // "See rates" only goes to /quote once both ZIPs exist. A failed lookup
+  // "Request my rate" only goes to /quote once both ZIPs exist. A failed lookup
   // lets the ZIP through rather than blocking the visitor.
   const zipExists = (zip) => lookupZip(zip).then((place) => place !== null);
   const zipFields = ["from", "to"].map((name) => quote.elements[name]);
@@ -2446,24 +2446,11 @@ function initShipLookup() {
 
 initShipLookup();
 
-// Instant quote: the load ticket fills in as the form is answered. ZIPs are
+// Quote request: the load ticket fills in as the form is answered. ZIPs are
 // named through the free zippopotam.us lookup, which also gives the distance
 // (straight line, padded by a typical road detour). Query parameters from the
 // homepage quote box prefill the form.
 const QUOTE_PRIVATE_KEY = "theseus-quote-private";
-const MODE_NAMES = { ftl: "FTL", ltl: "LTL", ptl: "PTL", unsure: "Not sure" };
-
-// Carrier transit times count business days.
-function businessDaysAfter(start, days) {
-  if (!start || !days) return null;
-  const date = new Date(start.getFullYear(), start.getMonth(), start.getDate());
-  let left = days;
-  while (left > 0) {
-    date.setDate(date.getDate() + 1);
-    if (date.getDay() !== 0 && date.getDay() !== 6) left--;
-  }
-  return date;
-}
 
 function formatPickup(value) {
   const [date, time] = (value || "").split("T");
@@ -2487,7 +2474,7 @@ function initQuoteForm() {
   const places = {};
 
   const params = new URLSearchParams(window.location.search);
-  // Contact details and notes stay out of the /rates URL, so they come back
+  // Contact details and notes stay out of the signup URL, so they come back
   // from this tab's session when the shipper returns to edit the load.
   let saved = {};
   try {
@@ -2615,6 +2602,10 @@ function initQuoteForm() {
 
   const pickupButton = form.querySelector(".quote-date__btn");
 
+  // The Theseus TMS takes the load (never a price) and, once the shipper signs
+  // up or signs in, sends it to a rep who prices it and emails the rate.
+  // Parameter names and formats match prefillFromSearch in the TMS.
+  const TMS_URL = "https://app.theseusglobal.com";
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const missing = [];
@@ -2645,7 +2636,7 @@ function initQuoteForm() {
         JSON.stringify({ email: field("email").value.trim(), phone: field("phone").value.trim(), instructions: field("instructions").value })
       );
     } catch (err) {}
-    window.location.href = `/rates?${load}`;
+    window.location.href = `${TMS_URL}/signup?${load}`;
   });
   for (const name of ["pallets", "weight", "pickup"]) {
     field(name).addEventListener("input", () => {
@@ -2913,219 +2904,7 @@ function initQuoteDate() {
   show();
 }
 
-// /rates reads the load from its URL, asks /api/quote (api/quote.py) for
-// every carrier's rate on the lane and lists them cheapest first.
-function initQuoteRates() {
-  const section = document.querySelector(".rates");
-  if (!section) return;
-  const params = new URLSearchParams(window.location.search);
-  if (!/^\d{5}$/.test(params.get("from") || "") || !/^\d{5}$/.test(params.get("to") || "")) {
-    window.location.replace("/quote");
-    return;
-  }
-  const BOOK_CALL = "https://cal.com/shay-theseus/30min?user=shay-theseus&overlayCalendar=true";
-  const TMS_URL = "https://app.theseusglobal.com";
-  const FIRST_ROWS = 9;
-  const DELIVER_BY = "5:00 PM";
-  const list = section.querySelector(".rates__list");
-  const statusTitle = section.querySelector(".rates__status-title");
-  const statusText = section.querySelector(".rates__status-text");
-  const more = section.querySelector(".rates__more");
-  const laneBar = document.querySelector(".rates-bar__lane");
-  const headSub = document.querySelector(".rates-head__sub");
-  const note = document.querySelector(".rates__note");
-  const editHref = `/quote?${params}`;
-  for (const link of document.querySelectorAll("[data-edit-load]")) link.href = editHref;
-
-  const inclButton = document.querySelector(".rates-incl__btn");
-  const inclList = document.querySelector(".rates-incl__list");
-  const setIncluded = (open) => {
-    inclButton.setAttribute("aria-expanded", String(open));
-    inclList.hidden = !open;
-  };
-  inclButton.addEventListener("click", () => setIncluded(inclList.hidden));
-
-  const money = (value) => `$${value.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-  const make = (tag, className, text) => {
-    const el = document.createElement(tag);
-    if (className) el.className = className;
-    if (text !== undefined) el.textContent = text;
-    return el;
-  };
-
-  const [pickDate, pickTime] = (params.get("pickup") || "").split("T");
-  let pickupAt = null;
-  if (/^\d{4}-\d{2}-\d{2}$/.test(pickDate || "")) {
-    const [y, m, d] = pickDate.split("-").map(Number);
-    const [hh, mm] = (pickTime || "").split(":").map(Number);
-    pickupAt = new Date(y, m - 1, d, hh || 0, mm || 0);
-  }
-  const day = (date) => date.toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
-  const clock = (date) => date.toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
-  const arrival = (days) => businessDaysAfter(pickupAt, days);
-
-  const pallets = Number(params.get("pallets"));
-  const weight = Number(params.get("weight"));
-  const load = [];
-  if (MODE_NAMES[params.get("mode")]) load.push(MODE_NAMES[params.get("mode")]);
-  if (pallets) load.push(`${pallets} pallet${pallets === 1 ? "" : "s"}`);
-  if (weight) load.push(`${weight.toLocaleString("en-US")} lbs`);
-  if (params.get("handling")) load.push(params.get("handling"));
-  if (pickupAt) load.push(`Pickup ${day(pickupAt).replace(",", "")}${pickTime ? `, ${clock(pickupAt)}` : ""}`);
-  const setLane = (lane) => {
-    laneBar.textContent = "";
-    for (const text of lane ? [lane].concat(load) : load) laneBar.appendChild(make("span", "", text));
-  };
-  setLane("");
-
-  const place = (zip) =>
-    fetch(`https://api.zippopotam.us/us/${zip}`)
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        const found = data && data.places && data.places[0];
-        return found ? `${found["place name"]}, ${found["state abbreviation"]}` : zip;
-      })
-      .catch(() => zip);
-  Promise.all([place(params.get("from")), place(params.get("to"))]).then(([from, to]) => setLane(`${from} → ${to}`));
-
-  function setStatus(state, title, text) {
-    section.className = `rates is-${state}`;
-    statusTitle.textContent = title;
-    statusText.textContent = text ? `${text} ` : "";
-    if (state === "manual" || state === "error") {
-      const edit = make("a", "", "Edit your load");
-      edit.href = editHref;
-      const call = make("a", "", "book a call with our team →");
-      call.href = BOOK_CALL;
-      call.target = "_blank";
-      call.rel = "noopener";
-      statusText.append(edit, " or ", call);
-    }
-  }
-
-  // Booking happens in the Theseus TMS: the link carries the load and the
-  // carrier picked here (never a price), and the TMS re-quotes it live after
-  // the shipper signs up or signs in.
-  function bookingHref(rate) {
-    const keep = ["from", "to", "pickup", "mode", "pallets", "weight", "handling", "commodity"];
-    const next = new URLSearchParams();
-    for (const key of keep) if (params.get(key)) next.set(key, params.get(key));
-    next.set("carrier", rate.carrierCode || rate.carrier);
-    return `${TMS_URL}/signup?${next}`;
-  }
-
-  function detail(rate) {
-    const panel = make("div", "rate__detail");
-    const when = make("dl", "rate__when");
-    const arrives = arrival(rate.transitDays);
-    const rows = [
-      ["Pickup", pickupAt ? `${day(pickupAt)}${pickTime ? `, ${clock(pickupAt)}` : ""}` : "—"],
-      ["Delivery", arrives ? `${day(arrives)}, by ${DELIVER_BY}` : "—"],
-    ];
-    for (const [term, value] of rows) {
-      const wrap = make("div");
-      wrap.append(make("dt", "", term), make("dd", "", value));
-      when.appendChild(wrap);
-    }
-    const cost = make("dl", "rate__cost");
-    const charges = rate.charges || { linehaul: rate.price, fuel: 0, accessorials: [] };
-    const extras = charges.accessorials.length
-      ? charges.accessorials.map((item) => `${item.name} ${money(item.amount)}`).join(", ")
-      : "none";
-    for (const [term, value] of [
-      ["Linehaul", money(charges.linehaul)],
-      ["Fuel", charges.fuel ? money(charges.fuel) : "included"],
-      ["Accessorials", extras],
-    ]) {
-      const wrap = make("div");
-      wrap.append(make("dt", "", term), make("dd", "", value));
-      cost.appendChild(wrap);
-    }
-    const book = make("a", "rate__book", "Book this rate →");
-    book.href = bookingHref(rate);
-    panel.append(when, cost, book);
-    return panel;
-  }
-
-  function renderRates(data) {
-    const rates = data.rates;
-    const carriers = new Set(rates.map((rate) => rate.carrierCode || rate.carrier.toLowerCase())).size;
-    headSub.textContent = `${rates.length} rate${rates.length === 1 ? "" : "s"}, ${carriers} carrier${carriers === 1 ? "" : "s"}`;
-    setStatus("ready", "");
-    list.textContent = "";
-    const closers = [];
-    rates.forEach((rate, index) => {
-      const li = make("li", "rate");
-      if (index >= FIRST_ROWS) li.hidden = true;
-      const toggle = make("button", "rate__row");
-      toggle.type = "button";
-      const carrier = make("span", "rate__carrier", rate.carrier);
-      const arrives = arrival(rate.transitDays);
-      toggle.append(
-        carrier,
-        make("span", "rate__service", rate.service),
-        make("span", "rate__arrives", arrives ? `${day(arrives)}, ${DELIVER_BY}` : rate.transitDays ? `${rate.transitDays} days` : "—"),
-        make("span", "rate__price", money(rate.price)),
-        make("span", "rate__chev")
-      );
-      const panel = detail(rate);
-      panel.id = `rate-detail-${index}`;
-      toggle.setAttribute("aria-controls", panel.id);
-      const setOpen = (open) => {
-        li.classList.toggle("is-open", open);
-        toggle.setAttribute("aria-expanded", String(open));
-        panel.hidden = !open;
-      };
-      setOpen(index === 0);
-      closers.push(() => setOpen(false));
-      li.addEventListener("click", (event) => {
-        if (event.target.closest("a") || String(window.getSelection())) return;
-        const open = !li.classList.contains("is-open");
-        for (const close of closers) close();
-        setOpen(open);
-      });
-      li.append(toggle, panel);
-      list.appendChild(li);
-    });
-    const hidden = rates.length - FIRST_ROWS;
-    more.hidden = hidden <= 0;
-    more.textContent = `Show ${hidden} more ↓`;
-    more.onclick = () => {
-      for (const li of list.children) li.hidden = false;
-      more.hidden = true;
-    };
-    note.hidden = false;
-    note.textContent =
-      "All-in rates from each carrier, booked and managed by Theseus. Rates can change until the load is booked.";
-  }
-
-  const body = {
-    from: params.get("from"),
-    to: params.get("to"),
-    pickup: params.get("pickup") || "",
-    mode: params.get("mode") || "unsure",
-    pallets: params.get("pallets") || "",
-    weight: params.get("weight") || "",
-    handling: params.get("handling") || "",
-    commodity: params.get("commodity") || "",
-  };
-  fetch("/api/quote", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) })
-    .then((res) =>
-      res
-        .json()
-        .catch(() => ({}))
-        .then((data) => ({ ok: res.ok, data }))
-    )
-    .then(({ ok, data }) => {
-      if (ok && data.manual) setStatus("manual", "Our team will price this one", data.reason);
-      else if (ok && data.rates && data.rates.length) renderRates(data);
-      else setStatus("error", "We couldn't get instant rates", data.error || "Rates are unavailable right now.");
-    })
-    .catch(() => setStatus("error", "We couldn't get instant rates", "Check your connection and try again."));
-}
-
 initQuoteForm();
-initQuoteRates();
 initQuoteDate();
 initQuoteSelects();
 

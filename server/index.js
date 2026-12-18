@@ -22,6 +22,9 @@ export async function createApp() {
     if (pathname !== '/' && clean !== pathname) {
       return res.redirect(301, (clean || '/') + (query ? `?${query}` : ''));
     }
+    if (clean === '/rates' || clean === '/book') {
+      return res.redirect(302, `/quote${query ? `?${query}` : ''}`);
+    }
     next();
   });
 
