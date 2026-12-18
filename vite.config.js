@@ -24,6 +24,7 @@ export default defineConfig({
         privacy: resolve(__dirname, 'privacy.html'),
         terms: resolve(__dirname, 'terms.html'),
         sms: resolve(__dirname, 'sms.html'),
+        delphi: resolve(__dirname, 'delphi.html'),
       },
     },
   },

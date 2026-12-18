@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Delphi Markets is now Theseus Global</title>
+    <meta name="description" content="Delphi Markets is now Theseus Global, a licensed and bonded freight brokerage based in New Jersey." />
+    <meta name="robots" content="noindex" />
+    <link rel="canonical" href="https://www.theseusglobal.com/" />
+    <meta name="theme-color" content="#0b3a8c" />
+    <noscript><meta http-equiv="refresh" content="3;url=https://www.theseusglobal.com/" /></noscript>
+    <link rel="icon" type="image/png" href="/favicon.png" />
+    <link rel="preconnect" href="https://api.fontshare.com" />
+    <link rel="preconnect" href="https://cdn.fontshare.com" crossorigin />
+    <link
+      href="https://api.fontshare.com/v2/css?f[]=cabinet-grotesk@700,800,900&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/css/style.css?v=341" />
+  </head>
+  <body>
+    <div class="page-top">
+      <header class="site-header">
+        <a class="brand" href="https://www.theseusglobal.com/">
+          <img class="brand__mark" src="/logo.png" alt="" width="921" height="691" />
+          <span class="brand__name">Theseus</span>
+        </a>
+      </header>
+      <main class="shell shell--moved">
+        <canvas class="shell__dots" aria-hidden="true"></canvas>
+        <section class="hero moved" aria-label="Delphi Markets is now Theseus Global">
+          <div class="moved__copy">
+            <p class="hero__eyebrow">Delphi Markets is now</p>
+            <h1 class="hero__line">Theseus Global</h1>
+            <p class="hero__sub moved__count" aria-live="polite">
+              Redirecting in <span class="moved__num" data-count>3</span>
+            </p>
+            <a class="hero__btn hero__btn--primary moved__btn" href="https://www.theseusglobal.com/" data-go>Go to Theseus Global now</a>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script>
+      (function () {
+        var params = new URLSearchParams(window.location.search);
+        var next = params.get("next") || "/";
+        // Only a path on the Theseus site, never another host.
+        if (!/^\/(?!\/)/.test(next) || next.indexOf("\\") !== -1) next = "/";
+        params.delete("next");
+        var rest = params.toString();
+        if (rest) next += (next.indexOf("?") === -1 ? "?" : "&") + rest;
+        var target = "https://www.theseusglobal.com" + next;
+
+        var go = document.querySelector("[data-go]");
+        var count = document.querySelector("[data-count]");
+        go.href = target;
+
+        var left = 3;
+        var timer = setInterval(function () {
+          left -= 1;
+          if (left > 0) {
+            count.textContent = String(left);
+            return;
+          }
+          clearInterval(timer);
+          window.location.replace(target);
+        }, 1000);
+      })();
+    </script>
+    <script src="/js/main.js?v=151" defer></script>
+  </body>
+</html>
