@@ -15,9 +15,22 @@ export async function createApp() {
     res.json({ ok: true, service: 'theseus-global' });
   });
 
+  // Mirrors the host-matched redirects in vercel.json: every delphimarkets.com
+  // path goes to the "we're Theseus now" page, except that page and its files.
+  const DELPHI_HOSTS = new Set(['delphimarkets.com', 'www.delphimarkets.com']);
+  const DELPHI_FILES = /^\/(delphi$|delphi\.html$|assets\/|css\/|js\/|favicon\.png$|logo\.png$|@|node_modules\/|src\/)/;
+
   app.use((req, res, next) => {
     if (req.method !== 'GET' && req.method !== 'HEAD') return next();
     const [pathname, query = ''] = req.url.split(/\?(.*)/s);
+    const host = (req.headers.host || '').split(':')[0].toLowerCase();
+    if (DELPHI_HOSTS.has(host)) {
+      if (DELPHI_FILES.test(pathname)) return next();
+      const params = new URLSearchParams(query);
+      params.set('next', pathname);
+      return res.redirect(302, `/delphi?${params}`);
+    }
+    if (pathname === '/delphi') return res.redirect(302, '/');
     const clean = pathname.replace(/\/+$/, '').replace(/\.html$/, '').replace(/\/index$/, '');
     if (pathname !== '/' && clean !== pathname) {
       return res.redirect(301, (clean || '/') + (query ? `?${query}` : ''));

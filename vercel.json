@@ -5,6 +5,27 @@
   "cleanUrls": true,
   "trailingSlash": false,
   "redirects": [
+    {
+      "source": "/((?!delphi$|assets/|css/|js/|favicon\\.png$|logo\\.png$).*)",
+      "has": [{ "type": "host", "value": "delphimarkets.com" }],
+      "destination": "/delphi?next=/$1",
+      "permanent": false
+    },
+    {
+      "source": "/((?!delphi$|assets/|css/|js/|favicon\\.png$|logo\\.png$).*)",
+      "has": [{ "type": "host", "value": "www.delphimarkets.com" }],
+      "destination": "/delphi?next=/$1",
+      "permanent": false
+    },
+    {
+      "source": "/delphi",
+      "missing": [
+        { "type": "host", "value": "delphimarkets.com" },
+        { "type": "host", "value": "www.delphimarkets.com" }
+      ],
+      "destination": "/",
+      "permanent": false
+    },
     { "source": "/book", "destination": "/quote", "permanent": false },
     { "source": "/rates", "destination": "/quote", "permanent": false }
   ]
