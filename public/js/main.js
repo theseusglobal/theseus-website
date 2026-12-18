@@ -2605,7 +2605,25 @@ function initQuoteForm() {
   // The Theseus TMS takes the load (never a price) and, once the shipper signs
   // up or signs in, sends it to a rep who prices it and emails the rate.
   // Parameter names and formats match prefillFromSearch in the TMS.
-  const TMS_URL = "https://app.theseusglobal.com";
+  const TMS_URL = /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname) ? "http://localhost:3000" : "https://app.theseusglobal.com";
+
+  // The sales team hears about every submit, even if the visitor never
+  // finishes signing up. Plain text keeps it a simple request (no CORS
+  // preflight), keepalive lets it finish after the page leaves, and nothing
+  // waits on it.
+  function sendLead(load) {
+    const lead = Object.fromEntries(load);
+    for (const name of ["email", "phone", "instructions", "company_site"]) lead[name] = field(name).value.trim().slice(0, 1000);
+    try {
+      fetch(`${TMS_URL}/api/leads/website`, {
+        method: "POST",
+        mode: "cors",
+        keepalive: true,
+        headers: { "Content-Type": "text/plain" },
+        body: JSON.stringify(lead),
+      }).catch(() => {});
+    } catch (err) {}
+  }
   form.addEventListener("submit", (event) => {
     event.preventDefault();
     const missing = [];
@@ -2636,6 +2654,7 @@ function initQuoteForm() {
         JSON.stringify({ email: field("email").value.trim(), phone: field("phone").value.trim(), instructions: field("instructions").value })
       );
     } catch (err) {}
+    sendLead(load);
     window.location.href = `${TMS_URL}/signup?${load}`;
   });
   for (const name of ["pallets", "weight", "pickup"]) {
