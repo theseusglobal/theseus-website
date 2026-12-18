@@ -1021,6 +1021,54 @@ input {
   pointer-events: none;
 }
 
+/* delphimarkets.com's "we're Theseus now" page: the homepage blue, filling
+   the window, with no black bar or tail beneath it. */
+.shell--moved {
+  --blue-overhang: 0px;
+  --black-bar: 0px;
+  --shell-tail: 0px;
+}
+
+.moved__copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1.25rem;
+  transform: translateY(-3rem);
+}
+
+@media (max-width: 900px) {
+  .moved {
+    min-height: calc(100svh - 5.8rem);
+  }
+
+  .moved__copy {
+    align-items: center;
+    gap: 1rem;
+    width: 100%;
+    text-align: center;
+    transform: none;
+  }
+
+  /* The homepage hides these on phones; here they carry the message. */
+  .moved .hero__eyebrow,
+  .moved .hero__sub {
+    display: block;
+  }
+
+  .moved .hero__eyebrow {
+    font-size: 0.95rem;
+  }
+}
+
+.moved__num {
+  font-variant-numeric: tabular-nums;
+}
+
+.moved__btn {
+  margin-top: 1rem;
+}
+
 .hero {
   position: relative;
   display: flex;
